@@ -7,6 +7,9 @@ def test_alternative_can_recover_operator_without_changing_number():
     assert choose_line('print ? " A "', ['print("A")'], False) == 'print ? " A "'
     assert choose_line("fee - 1.25", ["fee = 1.25"], False) == "fee = 1.25"
     assert choose_line("fee x rate", ["fee # rate"], False) == "fee x rate"
+    assert choose_line("freq [item] + =", ["freq [item] +=1"], False) == "freq [item] +=1"
+    assert choose_line("def CountFrequency(my-list):", ["def countfreguency(my_list):"], True) == "def CountFrequency(my_list):"
+    assert choose_line("x = 10 +", ["x = 100 + 1"], False) == "x = 10 +"
 
 
 def test_ocr_spacing_keeps_string_payloads_and_digit_tokens():

@@ -2,14 +2,13 @@
 
 Semester project **Pengolahan Citra dan Computer Vision**. A proof-of-concept application that recognizes handwritten Python code from scanned paper using an OpenCV baseline and Microsoft's pretrained TrOCR, then analyzes the reconstructed code using Python AST and tokenization.
 
-The results show how many applicable syntax checks passed. After an image upload,
-the web app asks the reviewer to compare the transcription and indentation with
-the original before running syntax analysis.
+The results show how many applicable syntax checks passed. Selecting an image
+starts OCR and displays the syntax analysis automatically.
 
 For lines with invalid syntax or suspicious standalone expressions, OCR checks
-alternative readings of the original and a high-contrast crop. A replacement must pass the line syntax check
-and preserve the numbers and strings recognized in the first pass. The review
-panel exposes the original reading when an alternative changes the text.
+alternative readings of the original and a high-contrast crop. A replacement
+must pass the line syntax check and preserve numbers and strings recognized in
+the first pass. A candidate may recover a number missed in the first reading.
 
 ## Project structure
 - `backend/` FastAPI, OpenCV line segmentation, TrOCR, syntax analyzer, tests
@@ -87,6 +86,39 @@ npm install
 npm run dev
 ```
 Open http://localhost:5173. API documentation: http://localhost:8000/docs.
+
+## Optional PP-OCRv5 recognition
+
+Install `requirements-paddle.txt` and download `inference.onnx` and
+`inference.yml` from the
+[official English mobile model](https://huggingface.co/PaddlePaddle/en_PP-OCRv5_mobile_rec_onnx)
+into one local directory. Set `CODESCRIBE_PADDLE_MODEL` to that directory
+before starting Uvicorn. The existing text detector can be used with either
+recognizer.
+
+Set `CODESCRIBE_PADDLE_ALTERNATIVE` to one or more model directories,
+separated by semicolons, to consider additional OCR readings automatically
+when the initial line is syntactically suspicious.
+To use one of those models as the first reading for lines where neither it nor
+the primary model detects a digit, set `CODESCRIBE_PADDLE_TEXT_MODEL` to the
+same directory. The primary model handles lines where either detects a digit.
+
+To train a small CTC output adapter on the prepared CodeOCR dataset, install
+`requirements-ocr.txt` as well and run from `backend/`.
+
+```powershell
+python finetune_paddle.py ../../codeocr-lines C:/models/ppocr-v5-rec ../../paddle-run
+```
+
+The training command selects an adapter on validation pages and reports
+held-out text and number errors. If it exports `adapter.npz`, copy the adapter
+into the model directory to evaluate it in the app.
+
+To try a contextual output adapter that also uses adjacent OCR time steps, run
+`python finetune_paddle_context.py ../../codeocr-lines C:/models/ppocr-v5-rec ../../paddle-context`.
+Keep `inference.onnx` and `inference.yml` in the adapter directory when using
+that directory as `CODESCRIBE_PADDLE_MODEL`. Compare recognition of numbers and
+operators as well as character error before selecting an adapter.
 
 ## Example uploads
 

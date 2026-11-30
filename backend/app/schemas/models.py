@@ -28,6 +28,8 @@ class OCRLine(BaseModel):
     height: int
     indent_level: int
     raw_text: str | None = None
+    alternative_text: str | None = None
+    alternative_texts: list[str] = Field(default_factory=list)
 
 class ImageResponse(BaseModel):
     code: str

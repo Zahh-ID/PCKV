@@ -1,4 +1,4 @@
-"""Select OCR alternatives without silently changing recognized literal values."""
+"""Select OCR readings while retaining literal values from the first reading."""
 
 import ast
 import io
@@ -73,11 +73,23 @@ def choose_line(original: str, alternatives: list[str], opens_block: bool) -> st
     original_letters = re.sub(r"[^a-zA-Z0-9_]", "", original)
     for candidate in alternatives:
         candidate = candidate.strip()
+        original_function = re.match(r"^\s*(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\(", original)
+        candidate_function = re.match(r"^\s*(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\(", candidate)
+        if original_function and candidate_function and SequenceMatcher(
+            None, original_function.group(1).casefold(), candidate_function.group(1).casefold()
+        ).ratio() >= 0.8:
+            start, end = candidate_function.span(1)
+            candidate = candidate[:start] + original_function.group(1) + candidate[end:]
         candidate_letters = re.sub(r"[^a-zA-Z0-9_]", "", candidate)
+        candidate_values = _literal_values(candidate)
+        recovered_number = (
+            not original_values and len(candidate_values) == 1
+            and re.fullmatch(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)", candidate_values[0]) is not None
+        )
         if (
             candidate != original
             and line_parses(candidate, opens_block)
-            and _literal_values(candidate) == original_values
+            and (candidate_values == original_values or recovered_number)
             and SequenceMatcher(None, original_letters, candidate_letters, autojunk=False).ratio() >= 0.8
         ):
             return candidate

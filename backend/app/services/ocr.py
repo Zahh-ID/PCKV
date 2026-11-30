@@ -5,6 +5,7 @@ import cv2
 from PIL import Image
 from app.services.image_processing import LineCrop
 from app.services.code_transcription import choose_line, format_token_spacing, line_parses
+from app.services.paddle_ocr import load_paddle
 
 _lock=threading.Lock()
 _model=None
@@ -30,6 +31,11 @@ def recognize(lines: list[LineCrop], levels: list[int]) -> tuple[list[str], list
     if os.getenv('CODESCRIBE_MOCK_OCR')=='1':
         mock = ['# DEMO OCR: placeholder, bukan hasil model'] * len(lines)
         return mock, mock
+    paddle_directory = os.getenv("CODESCRIBE_PADDLE_MODEL")
+    if paddle_directory:
+        recognizer = load_paddle(paddle_directory)
+        selected, raw = zip(*(recognizer.recognize(line.image) for line in lines))
+        return [format_token_spacing(text) for text in selected], list(raw)
     processor,model=_load()
     import torch
     raw = []
@@ -61,3 +67,14 @@ def recognize(lines: list[LineCrop], levels: list[int]) -> tuple[list[str], list
             for offset, (index, opens_block) in enumerate(batch):
                 selected[index] = choose_line(raw[index], alternatives[offset * 6:(offset + 1) * 6], opens_block)
     return [format_token_spacing(text) for text in selected], raw
+
+
+def recognize_alternatives(lines: list[LineCrop]) -> list[list[str]]:
+    directories = [path.strip() for path in os.getenv("CODESCRIBE_PADDLE_ALTERNATIVE", "").split(";") if path.strip()]
+    if os.getenv("CODESCRIBE_MOCK_OCR") == "1":
+        return []
+    alternatives = []
+    for directory in directories:
+        recognizer = load_paddle(directory)
+        alternatives.append([format_token_spacing(recognizer.recognize(line.image)[0]) for line in lines])
+    return alternatives

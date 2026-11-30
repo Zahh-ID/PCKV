@@ -106,7 +106,8 @@ def _projection_segment(image: np.ndarray) -> tuple[list[LineCrop], list[str], f
                 runs.append((start,end))
             start = None
     merged = []
-    gap = max(3,int(h*0.003))
+    typical_height = float(np.median([end - start for start, end in runs])) if runs else 0
+    gap = max(3, int(h * 0.003), int(typical_height * 0.2))
     for a,b in runs:
         if merged and a-merged[-1][1]<=gap:
             merged[-1][1]=b

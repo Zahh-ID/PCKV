@@ -12,17 +12,18 @@ def analyze_python(code: str) -> SyntaxResult:
     warnings=[]
     valid=True;error_message=None;error_line=None;error_offset=None
     try:
-        ast.parse(code)
+        compile(code, '<jawaban>', 'exec', dont_inherit=True)
     except (SyntaxError,ValueError) as exc:
         valid=False
         error_message=getattr(exc,'msg',str(exc))
         error_line=getattr(exc,'lineno',None)
         error_offset=getattr(exc,'offset',None)
     rules=[]
-    stack=[];bracket_ok=True;token_error=None
+    stack=[];bracket_ok=True;token_error=None;tokens=[]
     matching={')':'(',']':'[','}':'{'}
     try:
         for token in tokenize.generate_tokens(io.StringIO(code).readline):
+            tokens.append(token)
             if token.type==tokenize.OP:
                 if token.string in '([{':
                     stack.append(token.string)
@@ -31,26 +32,36 @@ def analyze_python(code: str) -> SyntaxResult:
                         bracket_ok=False
         if stack: bracket_ok=False
     except (tokenize.TokenError,IndentationError,SyntaxError) as exc:
-        token_error=str(exc);bracket_ok=False
-    rules.append(RuleResult(name='Pasangan tanda kurung',passed=bracket_ok,message='Seimbang' if bracket_ok else 'Kurung tidak seimbang atau tokenisasi gagal'))
+        token_error=str(exc)
+    bracket_applicable = not token_error or not bracket_ok or bool(stack)
+    if stack:
+        bracket_ok = False
+    bracket_message = ('Belum dapat dipastikan karena tokenisasi gagal' if not bracket_applicable
+                       else 'Seimbang' if bracket_ok else 'Kurung tidak seimbang')
+    rules.append(RuleResult(name='Pasangan tanda kurung',passed=bracket_ok if bracket_applicable else False,
+                            applicable=bracket_applicable,message=bracket_message))
     headers=[]
-    try:
-        toks=list(tokenize.generate_tokens(io.StringIO(code).readline))
-        groups={}
-        for t in toks:
-            if t.type not in (tokenize.ENCODING,tokenize.COMMENT,tokenize.INDENT,tokenize.DEDENT,tokenize.NL,tokenize.NEWLINE,tokenize.ENDMARKER):
-                groups.setdefault(t.start[0],[]).append(t)
-        for line,group in groups.items():
-            words=[t.string for t in group if t.type==tokenize.NAME]
-            if words and words[0] in BLOCK_WORDS:
-                headers.append((line,any(t.type==tokenize.OP and t.string==':' for t in group)))
-    except (tokenize.TokenError,IndentationError,SyntaxError):
+    groups={}
+    for t in tokens:
+        if t.type not in (tokenize.ENCODING,tokenize.COMMENT,tokenize.INDENT,tokenize.DEDENT,tokenize.NL,tokenize.NEWLINE,tokenize.ENDMARKER):
+            groups.setdefault(t.start[0],[]).append(t)
+    for line,group in groups.items():
+        words=[t.string for t in group if t.type==tokenize.NAME]
+        if words and words[0] in BLOCK_WORDS:
+            headers.append((line,any(t.type==tokenize.OP and t.string==':' for t in group)))
+    if token_error:
         warnings.append('Tokenisasi tidak lengkap; sebagian header mungkin terlewat.')
     if headers:
         bad=[line for line,ok in headers if not ok]
-        rules.append(RuleResult(name='Titik dua pada header blok',passed=not bad,message='Header menggunakan titik dua' if not bad else 'Kemungkinan titik dua hilang',line=bad[0] if bad else None))
+        applicable = bool(bad) or not token_error
+        message = ('Kemungkinan titik dua hilang' if bad else
+                   'Header yang terbaca menggunakan titik dua; pemeriksaan belum lengkap' if token_error else
+                   'Header menggunakan titik dua')
+        rules.append(RuleResult(name='Titik dua pada header blok',passed=not bad and applicable,
+                                applicable=applicable,message=message,line=bad[0] if bad else None))
     else:
-        rules.append(RuleResult(name='Titik dua pada header blok',passed=False,applicable=False,message='Tidak ada header blok'))
+        message = 'Belum dapat dipastikan karena tokenisasi gagal' if token_error else 'Tidak ada header blok'
+        rules.append(RuleResult(name='Titik dua pada header blok',passed=False,applicable=False,message=message))
     indent_ok=True;indent_applicable=True;indent_msg='Tidak ada error indentasi terdeteksi'
     try:
         list(tokenize.generate_tokens(io.StringIO(code).readline))
