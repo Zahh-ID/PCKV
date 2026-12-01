@@ -75,6 +75,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument(
+        "--include-logical-error-pages", action="store_true",
+        help="Also train on pages 45-54 (deliberate-error programs) that are not test pages.",
+    )
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     (args.output / "lines").mkdir(exist_ok=True)
@@ -86,7 +90,7 @@ def main():
         payloads = json.loads(archive.read("dataset/apipayload.json"))
         for payload in payloads:
             page_id = int(payload["image_id"])
-            if page_id >= 45 and page_id not in TEST:
+            if page_id >= 45 and page_id not in TEST and not args.include_logical_error_pages:
                 continue
             split = "test" if page_id in TEST else "validation" if page_id in VALIDATION else "train"
             page_reference = refs[page_id]["Ground Truth"].strip("\r\n")
